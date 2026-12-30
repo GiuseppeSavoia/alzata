@@ -31,7 +31,8 @@ Si può anche aprire un video già girato. Sul Mac: `./alzata`. Per i video al r
 ## Quanto fidarsi
 - **Conteggio**: 14 ripetizioni su 14, nessuna inventata, su 5 spezzoni presi da 3 video (uno squat, uno stacco e stacchi pesanti con camera a
   mano). Le soglie però sono state messe a punto guardando proprio quelli: la prova vera sono riprese nuove, dal telefono.
-- **Velocità**: verificata su un disco finto dal percorso noto, non contro un encoder vero.
+- **Velocità**: verificata su un disco finto dal percorso noto, non contro un encoder vero. Regge fino a 12 fotogrammi al secondo; a 8
+  l'errore arriva al 20%, e l'app lo segnala.
 - **Chiusura**: su gambe dritte il ginocchio misura da 153° a 180°, quindi si segnalano solo ginocchia e busto chiaramente piegati.
 - **Alzate nulle**: provate solo su figure finte, mai su un'alzata sbagliata vera.
 - **Profondità**: verificata solo su figure finte. MediaPipe segna il centro delle articolazioni, mentre il regolamento guarda la piega

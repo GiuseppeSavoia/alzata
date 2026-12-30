@@ -267,7 +267,8 @@ function risultati() {
   $('salva').hidden = true;
   const r = serie.ripetizioni, tipo = r.length && r.every((x) => x.tipo === r[0].tipo) ? (r[0].tipo === 'squat' ? 'Squat' : 'Stacco') : 'Serie';
   $('titolo').textContent = r.length ? `${tipo}: ${r.length} ${r.length === 1 ? 'ripetizione' : 'ripetizioni'}` : 'Nessuna ripetizione riconosciuta';
-  $('stima').textContent = !r.length ? 'Controlla che il riquadro fosse proprio sul disco e che il bilanciere restasse nell’inquadratura.' : serie.conDisco ? '' : 'Senza disco il conteggio e le velocità sono approssimativi.';
+  $('stima').textContent = !r.length ? 'Controlla che il riquadro fosse proprio sul disco e che il bilanciere restasse nell’inquadratura.' : !serie.conDisco ? 'Senza disco il conteggio e le velocità sono approssimativi.'
+    : serie.ritmo < 12 ? `Solo ${Math.round(serie.ritmo)} fotogrammi al secondo: le velocità sono approssimative.` : '';
   $('righe').replaceChildren(...r.map((x) => {
     const riga = document.createElement('tr');
     for (const testo of [x.numero, '', it(x.media), it(x.picco), Math.round(x.corsa * 100), x.calo > 0.005 ? `−${Math.round(x.calo * 100)}%` : '']) riga.append(Object.assign(document.createElement('td'), { textContent: testo }));

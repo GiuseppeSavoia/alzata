@@ -74,6 +74,8 @@ test('la ripetizione si conta subito in alto, non quando il bilanciere torna gi�
 
 test('un video che finisce con il bilanciere in alto', () => {
   assert.equal(esegui(percorso(0, [0.5, 0], [1, 0.5], [0.1, 0.5])).r.length, 1);
+  assert.equal(esegui(percorso(0, [0.5, 0], [1, 0.5], [0.15, 0.49])).r.length, 1, 'già assestato di un centimetro');
+  assert.equal(esegui(percorso(0, [0.5, 0], [1, 0.5]).slice(0, 34)).r.length, 0, 'interrotto a metà salita');
 });
 
 test('se scende durante la salita è nulla', () => {
@@ -106,6 +108,23 @@ test('qualche fotogramma senza disco non spezza la ripetizione', () => {
   const { r } = esegui(percorso(0, [0.5, 0], [1.2, 0.5], [0.6, 0.5], [1, 0]), undefined, { manca: (i) => i > 25 && i < 31 });
   assert.equal(r.length, 1);
   vicino(r[0].media, 0.5 / 1.2, 0.06, 'velocità');
+});
+
+test('telefono lento o fotogrammi persi: la velocità resta giusta', () => {
+  const quota = percorso(0, [1, 0], [1, 0.5], [0.8, 0.5], [1, 0], [0.8, 0], [1.5, 0.5], [0.8, 0.5], [1, 0]);
+  const casi = { '15 al secondo': (i) => i % 2, '10 al secondo': (i) => i % 3, '7 al secondo': (i) => i % 4, 'buco di 0,3 s': (i) => i > 40 && i < 50, 'uno sì e uno no a caso': (i) => (i * 7919) % 13 < 6 };
+  for (const [nome, salta] of Object.entries(casi)) {
+    const serie = new Serie({ disco: DISCO });
+    quota.forEach((h, i) => { if (!salta(i)) serie.aggiungi(i / FPS, omino({ tipo: 'stacco' }), { y: 600 - h * PX }); });
+    serie.chiudi();
+    assert.equal(serie.ripetizioni.length, 2, nome);
+    [1, 1.5].forEach((secondi, i) => {
+      const r = serie.ripetizioni[i];
+      vicino(r.corsa, 0.5, 0.05, `${nome}, corsa`);
+      vicino(r.media, 0.5 / secondi, 0.2 * 0.5 / secondi, `${nome}, velocità media`);
+      vicino(r.picco, Math.PI / 2 * 0.5 / secondi, 0.15 * 0.8 / secondi, `${nome}, velocità massima`);
+    });
+  }
 });
 
 const squat = (sotto, larghe = 0) => {

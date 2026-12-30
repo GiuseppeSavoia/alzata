@@ -1,6 +1,6 @@
 // Dopo la prima apertura l'app funziona anche senza rete: in palestra spesso non prende.
 // A ogni modifica dei file va cambiato il numero.
-const VERSIONE = 'alzata-1';
+const VERSIONE = 'alzata-2';
 const FILE = ['./', 'index.html', 'stile.css', 'manifest.webmanifest', 'icone/180.png', 'icone/512.png',
   'src/app.mjs', 'src/alzata.mjs', 'src/disco.mjs', 'src/disegna.mjs',
   'vendor/mediapipe/vision_bundle.mjs', 'vendor/mediapipe/vision_wasm_internal.js', 'vendor/mediapipe/vision_wasm_internal.wasm',

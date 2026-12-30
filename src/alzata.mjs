@@ -95,12 +95,13 @@ export class Serie {
   chiudi() {
     let ultima = null;
     while (this.lisci.length < this.grezzi.length) ultima = this.#passo(this.lisci.length) ?? ultima;
-    // Il video può finire con il bilanciere ancora in alto.
-    if (this.verso > 0 && !this.contata && Math.abs(this.lisci.at(-1).v) < 2 * this.regole.fermo) ultima = this.#conta() ?? ultima;
+    // Il video può finire con il bilanciere ancora in alto: basta che non stia più salendo.
+    if (this.verso > 0 && !this.contata && this.lisci.at(-1).v < 2 * this.regole.fermo) ultima = this.#conta() ?? ultima;
     return ultima;
   }
 
-  get altezza() { return this.lisci.at(-1)?.y ?? 0; }
+  // Fotogrammi al secondo davvero misurati.
+  get ritmo() { return this.grezzi.length > 1 ? (this.grezzi.length - 1) / (this.grezzi.at(-1).t - this.grezzi[0].t) : 0; }
 
   // Dal vivo il segnale deve arrivare subito, non a ripetizione finita.
   #guardaProfondita(corpo) {
@@ -131,6 +132,11 @@ export class Serie {
     let da = i, a = i;
     while (da > 0 && t - this.grezzi[da - 1].t <= largo) da--;
     while (a + 1 < this.grezzi.length && this.grezzi[a + 1].t - t <= largo) a++;
+    // Telefono lento o fotogrammi persi: servono comunque cinque punti, si prendono i più vicini.
+    while (a - da < 4 && (da > 0 || a + 1 < this.grezzi.length)) {
+      const prima = da > 0 ? t - this.grezzi[da - 1].t : Infinity, dopo = a + 1 < this.grezzi.length ? this.grezzi[a + 1].t - t : Infinity;
+      if (prima <= dopo) da--; else a++;
+    }
     let n = 0, s1 = 0, s2 = 0, s3 = 0, s4 = 0, y0 = 0, y1 = 0, y2 = 0;
     for (let k = da; k <= a; k++) {
       const x = this.grezzi[k].t - t, y = this.grezzi[k].y;
@@ -138,7 +144,7 @@ export class Serie {
     }
     const det = n * (s2 * s4 - s3 * s3) - s1 * (s1 * s4 - s2 * s3) + s2 * (s1 * s3 - s2 * s2);
     let y = y0 / n, v = 0;
-    if (n >= 4 && Math.abs(det) > 1e-18) {
+    if (n >= 3 && Math.abs(det) > 1e-18) {
       y = (y0 * (s2 * s4 - s3 * s3) - s1 * (y1 * s4 - s3 * y2) + s2 * (y1 * s3 - s2 * y2)) / det;
       v = (n * (y1 * s4 - s3 * y2) - y0 * (s1 * s4 - s3 * s2) + s2 * (s1 * y2 - y1 * s2)) / det;
     }
