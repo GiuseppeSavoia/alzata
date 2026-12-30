@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <!-- connect-src 'self': il video non esce dal telefono, e MediaPipe non può mandare statistiche a Google. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'self'; img-src 'self'; media-src blob:; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e1013">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Alzata</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icone/512.png">
+  <link rel="apple-touch-icon" href="icone/180.png">
+  <link rel="stylesheet" href="stile.css">
+  <script type="module" src="src/app.mjs"></script>
+</head>
+<body data-stato="inizio">
+  <video id="video" playsinline muted></video>
+  <canvas id="tela" role="img" aria-label="La ripresa con i punti del corpo e la traccia del bilanciere"></canvas>
+
+  <section id="inizio">
+    <h1>Alzata</h1>
+    <p>Squat e stacco: ripetizioni, validità e velocità del bilanciere.</p>
+    <button id="camera" class="forte" type="button">Usa la fotocamera</button>
+    <button id="scegli" type="button">Apri un video</button>
+    <input id="file" type="file" accept="video/*" hidden>
+    <p id="errore" role="alert"></p>
+    <ul>
+      <li>Telefono fermo, <b>di lato</b>, all’altezza del ginocchio.</li>
+      <li>Nell’inquadratura tutto il corpo, dai piedi alla testa, e il disco.</li>
+    </ul>
+    <div class="scelte">
+      <label>Alzata <select id="tipo"><option value="">Automatica</option><option value="squat">Squat</option><option value="stacco">Stacco</option></select></label>
+      <label>Diametro del disco <span><input id="diametro" type="number" inputmode="decimal" min="15" max="50" step="0.5" value="45"> cm</span></label>
+      <label>Statura <span><input id="statura" type="number" inputmode="numeric" min="130" max="220" value="178"> cm</span></label>
+      <label>Video al rallentatore <select id="lento"><option value="1">No</option><option value="0.25">120 fps, 4 volte</option><option value="0.125">240 fps, 8 volte</option></select></label>
+      <label>Voce e suoni <input id="voce" type="checkbox" checked></label>
+    </div>
+    <p class="piano">Il video resta sul telefono. L’esito è una stima: non sostituisce un arbitro.</p>
+  </section>
+
+  <footer>
+    <p id="avviso" aria-live="polite"></p>
+    <input id="cursore" type="range" min="0" step="0.01" aria-label="Punto del video">
+    <div>
+      <button class="esci" type="button">Esci</button>
+      <button id="senza" type="button">Senza disco</button>
+      <button id="parti" class="forte" type="button">Inizia</button>
+      <button id="ferma" class="forte" type="button">Ferma</button>
+    </div>
+  </footer>
+
+  <section id="fine">
+    <h2 id="titolo"></h2>
+    <p id="stima"></p>
+    <table id="tabella">
+      <thead><tr><th>N.</th><th>Esito</th><th>Media<br>m/s</th><th>Picco<br>m/s</th><th>Corsa<br>cm</th><th>Calo</th></tr></thead>
+      <tbody id="righe"></tbody>
+    </table>
+    <div>
+      <button id="salva" class="forte" type="button" hidden>Salva il video</button>
+      <button id="ancora" type="button">Un’altra serie</button>
+      <button class="esci" type="button">Esci</button>
+    </div>
+  </section>
+</body>
+</html>

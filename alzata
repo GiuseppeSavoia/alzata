@@ -1,0 +1,13 @@
+#!/bin/bash
+# Apre Alzata su questo Mac, per analizzare un video. Sul telefono serve invece una pagina https.
+cd "$(dirname "$0")" || exit 1
+url="http://127.0.0.1:${PORTA:=8791}/"
+nostra() { curl -s "$url" | grep -q '<title>Alzata'; }
+if nostra; then open "$url"; exit; fi
+python3 -m http.server "$PORTA" --bind 127.0.0.1 2>/dev/null &
+trap 'kill $! 2>/dev/null' EXIT
+for _ in {1..30}; do nostra && break; sleep 0.1; done
+nostra || { echo "La porta $PORTA è occupata. Prova: PORTA=8792 ./alzata"; exit 1; }
+open "$url"
+echo "Alzata è su $url (Ctrl+C per chiudere)"
+wait
