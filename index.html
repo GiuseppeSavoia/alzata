@@ -22,7 +22,7 @@
 
   <section id="inizio">
     <h1>Alzata</h1>
-    <p>Squat e stacco: ripetizioni, validità e velocità del bilanciere.</p>
+    <p>Squat e stacco: ripetizioni valide, velocità del bilanciere e RPE.</p>
     <button id="camera" class="forte" type="button">Usa la fotocamera</button>
     <button id="scegli" type="button">Apri un video</button>
     <input id="file" type="file" accept="video/*" hidden>
@@ -54,12 +54,14 @@
 
   <section id="fine">
     <h2 id="titolo"></h2>
+    <div id="sforzo"><strong id="rpe"></strong><p id="daDove" class="piano"></p></div>
     <p id="stima"></p>
     <table id="tabella">
       <thead><tr><th>N.</th><th>Esito</th><th>Media<br>m/s</th><th>Picco<br>m/s</th><th>Corsa<br>cm</th><th>Calo</th></tr></thead>
       <tbody id="righe"></tbody>
     </table>
-    <div>
+    <p id="regole" class="piano">Regole IPF 2026. Non controllo i comandi dell’arbitro, i piedi che si spostano, i gomiti sulle gambe e il bilanciere appoggiato alle cosce.</p>
+    <div class="comandi">
       <button id="salva" class="forte" type="button" hidden>Salva il video</button>
       <button id="ancora" type="button">Un’altra serie</button>
       <button class="esci" type="button">Esci</button>

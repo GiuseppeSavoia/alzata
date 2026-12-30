@@ -1,5 +1,6 @@
 // Dalle posizioni del corpo e del disco alle ripetizioni, con esito e velocità.
 // Niente browser: entrano punti in pixel e tempi in secondi, escono ripetizioni.
+// Le cause di alzata nulla sono quelle del regolamento IPF in vigore dal 1° marzo 2026, punti 4.1.1 (squat) e 4.3.1 (stacco).
 
 export const REGOLE = {
   disco: 0.45,            // diametro del disco da 20 kg, in metri
@@ -10,14 +11,17 @@ export const REGOLE = {
   chiusura: 0.3,          // s fermo in alto per contare la ripetizione senza aspettare la discesa
   giudizio: 1,            // s in alto entro cui ginocchia e busto possono finire di distendersi
   ridiscesa: 0.02,        // m: quanto può scendere durante la salita prima che sia un errore
+  rimbalzo: 0.03,         // m: nella buca, quanto deve risalire e poi riscendere perché sia un doppio rimbalzo
   disteso: 150,           // gradi di ginocchia e anche in alto: da qui in su sono distese. Su gambe dritte se ne misurano da 153 a 180
   piegato: 135,           // sotto, no. In mezzo decide l'occhio
   sotto: 0.02,            // m: anca sotto il ginocchio almeno così = sotto il parallelo
   sopra: 0.04,            // m: anca sopra il ginocchio più di così = alta. In mezzo: al limite
-  laterale: 0.45,         // larghezza delle spalle rispetto al busto: oltre, la ripresa non è di lato
+  spalle: 0.10,           // m: in alto nello stacco, spalle davanti al bilanciere più di così = dubbio. Basta un telefono storto di 5° per sbagliare di 5 cm
+  laterale: 0.45,         // larghezza delle spalle rispetto al busto: oltre, la ripresa è di tre quarti e la profondità non si giudica
+  fronte: 0.6,            // oltre, si è quasi di fronte: ginocchia, anche e profondità non si vedono
 };
 
-const NASO = 0, SPALLE = [11, 12], POLSI = [15, 16], ANCHE = [23, 24], GINOCCHIA = [25, 26], CAVIGLIE = [27, 28];
+const NASO = 0, SPALLE = [11, 12], POLSI = [15, 16], ANCHE = [23, 24], GINOCCHIA = [25, 26], CAVIGLIE = [27, 28], TALLONI = [29, 30], PUNTE = [31, 32];
 // Dal naso alla caviglia, e dalla spalla all'anca, in frazioni della statura.
 const NASO_CAVIGLIA = 0.87, BUSTO = 0.29;
 
@@ -39,6 +43,7 @@ export function misura(punti) {
   const [p, q] = [punti[POLSI[0]], punti[POLSI[1]]];
   const polsi = Math.abs(p.v - q.v) > 0.4 ? (p.v > q.v ? p : q) : mezzo(p, q);
   const busto = lontano(spalle, anche) || 1;
+  const piede = mezzo(punti[PUNTE[0]], punti[PUNTE[1]]).x - mezzo(punti[TALLONI[0]], punti[TALLONI[1]]).x;     // dice da che parte guarda
   return {
     busto,
     polsi: polsi.y,
@@ -47,6 +52,7 @@ export function misura(punti) {
     ginocchio: angolo(anca, ginocchio, caviglia),
     anca: angolo(spalla, anca, ginocchio),
     affondo: anca.y - ginocchio.y,                      // positivo: anca più in basso del ginocchio
+    davanti: Math.abs(piede) > 0.15 * busto ? Math.sign(piede) * (spalle.x - polsi.x) : NaN,       // spalle oltre le mani, in pixel
     laterale: Math.abs(punti[SPALLE[0]].x - punti[SPALLE[1]].x) / busto,
     sicuro: visto(lato) / 3,
   };
@@ -54,8 +60,12 @@ export function misura(punti) {
 
 const mediana = (valori) => {
   const v = valori.filter(Number.isFinite).sort((a, b) => a - b);
-  return v.length ? v[v.length >> 1] : NaN;
+  return v.length ? (v[(v.length - 1) >> 1] + v[v.length >> 1]) / 2 : NaN;
 };
+
+// Il più piccolo e il più grande tra i numeri veri; NaN se non ce n'è nessuno.
+const estremo = (quale, valori) => { const v = valori.filter(Number.isFinite); return v.length ? quale(...v) : NaN; };
+const minimo = (...valori) => estremo(Math.min, valori), massimo = (...valori) => estremo(Math.max, valori);
 
 export class Serie {
   // `disco`: altezza del disco in pixel, se è stato indicato. `statura` in metri serve senza disco. `tipo`: squat, stacco o null.
@@ -69,6 +79,7 @@ export class Serie {
     this.verso = 0;
     this.min = this.max = null;
     this.primaDiScendere = null;
+    this.riprese = [];        // `laterale` di ogni ripetizione: il telefono non si sposta, quindi vale per tutta la serie
     this.contata = false;
     this.ripetizioni = [];
     this.aperta = null;       // la ripetizione contata ma non ancora giudicata del tutto
@@ -97,6 +108,7 @@ export class Serie {
     while (this.lisci.length < this.grezzi.length) ultima = this.#passo(this.lisci.length) ?? ultima;
     // Il video può finire con il bilanciere ancora in alto: basta che non stia più salendo.
     if (this.verso > 0 && !this.contata && this.lisci.at(-1).v < 2 * this.regole.fermo) ultima = this.#conta() ?? ultima;
+    this.aperta = null;
     return ultima;
   }
 
@@ -162,8 +174,9 @@ export class Serie {
       this.aperta = null;
       this.giudicata = r;
     } else if (corpo) {
-      r.ginocchio = Math.max(r.ginocchio || 0, corpo.ginocchio);
-      r.anca = Math.max(r.anca || 0, corpo.anca);
+      r.ginocchio = massimo(r.ginocchio, corpo.ginocchio);
+      r.anca = massimo(r.anca, corpo.anca);
+      r.davanti = minimo(r.davanti, corpo.davanti * this.metri);
       Object.assign(r, giudica(r, this.regole));
     }
   }
@@ -223,8 +236,10 @@ export class Serie {
       ridiscesa = Math.max(ridiscesa, cima - p.y);
     }
     const inAlto = l.slice(a).filter((p) => p.corpo && p.t - l[a].t <= this.regole.giudizio && p.y > alto - 0.05).map((p) => p.corpo);
+    this.riprese.push(mediana((inAlto.length ? inAlto : corpi).map((c) => c.laterale)));
     const ripetizione = {
       tipo,
+      conDisco: this.conDisco,
       numero: this.ripetizioni.length + 1,
       inizio: l[da].t,
       fine: l[a].t,
@@ -233,10 +248,11 @@ export class Serie {
       media: (l[a].y - l[da].y) / (l[a].t - l[da].t),
       picco: Math.max(...salita.map((p) => p.v)),
       ridiscesa,
-      ginocchio: inAlto.length ? Math.max(...inAlto.map((c) => c.ginocchio)) : NaN,
-      anca: inAlto.length ? Math.max(...inAlto.map((c) => c.anca)) : NaN,
-      laterale: mediana(corpi.map((c) => c.laterale)),
-      affondo: tipo === 'squat' ? this.#affondo() : null,
+      ginocchio: massimo(...inAlto.map((c) => c.ginocchio)),
+      anca: massimo(...inAlto.map((c) => c.anca)),
+      davanti: minimo(...inAlto.map((c) => c.davanti * this.metri)),
+      laterale: mediana(this.riprese),
+      ...(tipo === 'squat' && { affondo: this.#affondo(), partenza: this.#partenza(), rimbalzo: this.#rimbalzo(a, basso + 0.5 * tutta) }),
     };
     Object.assign(ripetizione, giudica(ripetizione, this.regole));
     this.ripetizioni.push(ripetizione);
@@ -245,6 +261,34 @@ export class Serie {
     this.contata = true;
     this.aperta = ripetizione;
     return ripetizione;
+  }
+
+  // Quanto sono distese le ginocchia in piedi, prima di scendere.
+  #partenza() {
+    const l = this.lisci, inizio = this.primaDiScendere, gradi = [];
+    for (let i = inizio; i >= 0 && l[inizio].t - l[i].t < 1; i--) gradi.push(l[i].corpo?.ginocchio);
+    for (let i = inizio + 1; l[i].y > l[inizio].y - 0.03; i++) gradi.push(l[i].corpo?.ginocchio);
+    return massimo(...gradi);
+  }
+
+  // Nella buca si risale una volta sola. Si parte dalla discesa: il primo rimbalzo può venire prima del punto più basso.
+  #rimbalzo(fine, meta) {
+    const { rimbalzo } = this.regole;
+    let fondo = Infinity, cima = null, peggio = 0;
+    for (let i = this.primaDiScendere; i <= fine; i++) {
+      const { y } = this.lisci[i];
+      if (y > meta) { if (cima !== null) break; continue; }
+      if (cima === null) { fondo = Math.min(fondo, y); if (y > fondo + rimbalzo) cima = y; }
+      else { cima = Math.max(cima, y); peggio = Math.max(peggio, cima - y); }
+    }
+    return peggio;
+  }
+
+  // Dalla ripetizione più lenta all'RPE della serie. Senza la scala del disco, o con pochi fotogrammi, la velocità non basta.
+  get sforzo() {
+    if (!this.conDisco || !this.ripetizioni.length || this.ritmo < 12) return null;
+    const lenta = Math.min(...this.ripetizioni.map((r) => r.media));
+    return { ...rpe(lenta), lenta, daSquat: this.ripetizioni.every((r) => r.tipo === 'squat') };
   }
 
   // Il punto più basso dell'anca, in metri rispetto al ginocchio. Mediana di tre: un punto sbagliato non decide.
@@ -256,27 +300,45 @@ export class Serie {
   }
 }
 
+// Quante ripetizioni restavano, dalla velocità media (m/s): retta ricavata dalle 276 serie di squat a cedimento di 46 persone
+// pubblicate da Jukic e altri (2024, https://osf.io/5ejcp). Lasciando fuori una persona alla volta sbaglia in media di 1,1.
+// Oltre quattro ripetizioni di margine la velocità non distingue più: si dice solo «6 o meno».
+export function rpe(velocita) {
+  const restano = Math.max(0, 14.69 * velocita - 2.98);
+  return restano >= 4 ? { valore: 6, oMeno: true } : { valore: Math.round(2 * (10 - restano)) / 2, oMeno: false };
+}
+
 const cm = (metri) => Math.round(Math.abs(metri) * 100);
 
 // Esito: buona, limite, nulla, oppure senza (non si può giudicare). È una stima, non un arbitro.
 export function giudica(r, regole = REGOLE) {
+  // Senza il disco si contano i polsi, e la scala è a occhio: troppo poco per dire valida o nulla.
+  if (r.conDisco === false) return { esito: 'senza', motivi: ['non giudicata: serve il disco'] };
   const errori = [], dubbi = [], note = [];
+  if (r.rimbalzo > regole.rimbalzo) errori.push('doppio rimbalzo in buca');
   if (r.ridiscesa > regole.ridiscesa) errori.push(`il bilanciere è sceso di ${cm(r.ridiscesa)} cm durante la salita`);
-  const diLato = r.laterale <= regole.laterale, siVede = Number.isFinite(r.ginocchio);
-  const chiude = (gradi, che) => {
-    if (gradi < regole.piegato) errori.push(`${che} in alto (${Math.round(gradi)}°)`);
-    else if (gradi < regole.disteso) dubbi.push(`forse ${che} in alto (${Math.round(gradi)}°)`);
+  // Di tre quarti le gambe distese si vedono ancora, la profondità no: anca e ginocchio stanno a distanze diverse dal telefono, e se
+  // non è alla loro altezza la prospettiva sposta l'una rispetto all'altro. Su uno squat vero al parallelo dava «12 cm sotto».
+  const siVede = Number.isFinite(r.ginocchio), giudicabile = r.laterale <= (r.tipo === 'squat' ? regole.laterale : regole.fronte);
+  const chiude = (gradi, che, quando = 'in alto') => {
+    if (gradi < regole.piegato) errori.push(`${che} ${quando} (${Math.round(gradi)}°)`);
+    else if (gradi < regole.disteso) dubbi.push(`forse ${che} ${quando} (${Math.round(gradi)}°)`);
   };
-  // Di fronte ginocchia, anche e profondità non si vedono: meglio non dire niente.
   if (!siVede) note.push('non giudicata: il corpo non si vede');
-  else if (!diLato) note.push('non giudicata: la ripresa non è di lato');
+  else if (r.laterale > regole.fronte) note.push('non giudicata: la ripresa è quasi di fronte');
   else {
     chiude(r.ginocchio, 'ginocchia non distese');
-    if (r.tipo === 'stacco') chiude(r.anca, 'busto non eretto');
-    else if (r.affondo > regole.sotto) note.push(`anca ${cm(r.affondo)} cm sotto il ginocchio`);
-    else if (r.affondo < -regole.sopra) errori.push(`alta: anca ${cm(r.affondo)} cm sopra il ginocchio`);
-    else dubbi.push(`profondità al limite: anca ${cm(r.affondo)} cm ${r.affondo >= 0 ? 'sotto' : 'sopra'} il ginocchio`);
+    if (r.tipo === 'stacco') {
+      chiude(r.anca, 'busto non eretto');
+      if (r.davanti > regole.spalle) dubbi.push(`forse spalle davanti al bilanciere (${cm(r.davanti)} cm)`);
+    } else {
+      chiude(r.partenza, 'ginocchia non distese', 'in partenza');
+      if (!giudicabile) note.push('profondità non giudicata: la ripresa non è di lato');
+      else if (r.affondo > regole.sotto) note.push(`anca ${cm(r.affondo)} cm sotto il ginocchio`);
+      else if (r.affondo < -regole.sopra) errori.push(`alta: anca ${cm(r.affondo)} cm sopra il ginocchio`);
+      else dubbi.push(`profondità al limite: anca ${cm(r.affondo)} cm ${r.affondo >= 0 ? 'sotto' : 'sopra'} il ginocchio`);
+    }
   }
-  const esito = errori.length ? 'nulla' : !siVede || !diLato ? 'senza' : dubbi.length ? 'limite' : 'buona';
+  const esito = errori.length ? 'nulla' : !siVede || !giudicabile ? 'senza' : dubbi.length ? 'limite' : 'buona';
   return { esito, motivi: [...errori, ...dubbi, ...note] };
 }

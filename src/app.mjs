@@ -1,6 +1,7 @@
 import { FilesetResolver, PoseLandmarker } from '../vendor/mediapipe/vision_bundle.mjs';
 import { REGOLE, Serie } from './alzata.mjs';
 import { Disco, Sfondo } from './disco.mjs';
+import { trova } from './trova.mjs';
 import { disegna } from './disegna.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -8,7 +9,7 @@ const video = $('video'), tela = $('tela'), ctx = tela.getContext('2d', { alpha:
 const piccola = document.createElement('canvas'), pctx = piccola.getContext('2d', { willReadFrequently: true });
 const LATO = 640;                      // lato lungo dell'immagine su cui si fanno i conti
 const LENTO = 45;                      // ms per fotogramma oltre i quali si passa al modello leggero
-const ESITI = { buona: 'Buona', limite: 'Al limite', nulla: 'Nulla', senza: 'Non giudicata' };
+const ESITI = { buona: 'Valida', limite: 'Al limite', nulla: 'Nulla', senza: 'Non giudicata' };
 
 let modello, nomeModello = 'full', costo = 0, visti = 0, orologio = 0, dalVivo = false, flusso, k = 1, pixel;
 let disco, sfondo, serie, traccia = [], punti, riquadro, attivo = false, giro = 0, registratore, pezzi = [], filmato, suono, sveglio;
@@ -28,7 +29,7 @@ pronto.catch(() => {});
 function vai(stato) {
   document.body.dataset.stato = stato;
   document.body.toggleAttribute('data-vivo', dalVivo);
-  $('avviso').textContent = { mira: 'Con un dito, disegna un riquadro attorno al disco più vicino.', pronta: dalVivo ? 'Disco agganciato. Premi, mettiti in posizione e parti.' : 'Disco agganciato.' }[stato] ?? '';
+  $('avviso').textContent = { mira: 'Tocca il centro del disco più vicino, o la punta del bilanciere.', pronta: `Il cerchio segue il bordo del disco? ${dalVivo ? 'Premi, mettiti in posizione e parti.' : 'Allora inizia.'} Se no tocca di nuovo, o disegna un riquadro attorno al disco.` }[stato] ?? '';
 }
 
 async function apri(prepara) {
@@ -178,12 +179,13 @@ function adatta() {
   }
 }
 
-// --- Il disco: un riquadro con il dito ---------------------------------------------------------------------
+// --- Il disco: un tocco, o un riquadro con il dito ----------------------------------------------------------
 
 function punto(e) {
   const r = tela.getBoundingClientRect(), s = Math.min(r.width / tela.width, r.height / tela.height);
   return { x: (e.clientX - r.left - (r.width - tela.width * s) / 2) / s / k, y: (e.clientY - r.top - (r.height - tela.height * s) / 2) / s / k };
 }
+const TREMITO = 14;                    // pixel: un dito che si sposta meno di così ha solo toccato
 let angolo;
 tela.addEventListener('pointerdown', (e) => {
   if (!['mira', 'pronta'].includes(document.body.dataset.stato)) return;
@@ -201,15 +203,29 @@ tela.addEventListener('pointermove', (e) => {
 for (const fine of ['pointerup', 'pointercancel']) {
   tela.addEventListener(fine, () => {
     if (!angolo) return;
+    const dove = angolo;
     angolo = undefined;
-    const r = riquadro;
+    const r = riquadro, tocco = !r || Math.max(r.largo, r.alto) < TREMITO;
     riquadro = undefined;
-    if (r && r.alto > 16 && r.largo > 6) {
-      disco = Object.assign(new Disco(r), { largo: r.largo, alto: r.alto });
-      vai('pronta');
-    } else vai('mira');
-    if (!dalVivo) { disco?.segui(ritaglia, video.currentTime * Number($('lento').value)); dipingi(); }
+    if (!tocco) { if (r.alto > 16 && r.largo > 6) aggancia(r); else vai('mira'); return; }
+    if (fine === 'pointercancel') return vai('mira');
+    // La ricerca dura una frazione di secondo e ferma la pagina: prima si lascia comparire la scritta.
+    const mio = giro, immagine = { pixel, largo: piccola.width, alto: piccola.height };
+    $('avviso').textContent = 'Cerco il bordo del disco…';
+    setTimeout(() => {
+      if (mio !== giro || angolo || attivo) return;
+      const trovato = trova(immagine, dove.x, dove.y);
+      if (trovato) return aggancia(trovato);
+      vai('mira');
+      $('avviso').textContent = 'Qui non distinguo il bordo del disco. Tocca di nuovo, o disegna un riquadro attorno al disco.';
+    }, 50);
   });
+}
+
+function aggancia(r) {
+  disco = Object.assign(new Disco(r), { largo: r.largo, alto: r.alto });
+  vai('pronta');
+  if (!dalVivo) { disco.segui(ritaglia, video.currentTime * Number($('lento').value)); dipingi(); }
 }
 
 // --- La serie ----------------------------------------------------------------------------------------------
@@ -253,8 +269,8 @@ function ferma() {
 
 function finisci() {
   if (!attivo) return;
-  const ultima = serie.chiudi();
-  if (ultima) dipingi();
+  serie.chiudi();
+  dipingi();
   ferma();
   video.pause();
   risultati();
@@ -266,9 +282,16 @@ const it = (numero, cifre = 2) => (Number.isFinite(numero) ? numero.toFixed(cifr
 function risultati() {
   $('salva').hidden = true;
   const r = serie.ripetizioni, tipo = r.length && r.every((x) => x.tipo === r[0].tipo) ? (r[0].tipo === 'squat' ? 'Squat' : 'Stacco') : 'Serie';
-  $('titolo').textContent = r.length ? `${tipo}: ${r.length} ${r.length === 1 ? 'ripetizione' : 'ripetizioni'}` : 'Nessuna ripetizione riconosciuta';
-  $('stima').textContent = !r.length ? 'Controlla che il riquadro fosse proprio sul disco e che il bilanciere restasse nell’inquadratura.' : !serie.conDisco ? 'Senza disco il conteggio e le velocità sono approssimativi.'
-    : serie.ritmo < 12 ? `Solo ${Math.round(serie.ritmo)} fotogrammi al secondo: le velocità sono approssimative.` : '';
+  const valide = r.filter((x) => x.esito === 'buona').length, giudicate = r.some((x) => x.esito !== 'senza');
+  $('titolo').textContent = r.length ? `${tipo}: ${r.length} ${r.length === 1 ? 'ripetizione' : 'ripetizioni'}${giudicate ? `, ${valide} ${valide === 1 ? 'valida' : 'valide'}` : ''}` : 'Nessuna ripetizione riconosciuta';
+  $('stima').textContent = !r.length ? 'Controlla che il riquadro fosse proprio sul disco e che il bilanciere restasse nell’inquadratura.' : !serie.conDisco ? 'Senza disco il conteggio e le velocità sono approssimativi: niente luci e niente RPE.'
+    : serie.ritmo < 12 ? `Solo ${Math.round(serie.ritmo)} fotogrammi al secondo: le velocità sono approssimative, quindi niente RPE.` : '';
+  const sforzo = serie.sforzo;
+  $('sforzo').hidden = !sforzo;
+  if (sforzo) {
+    $('rpe').textContent = `RPE ${it(sforzo.valore, sforzo.valore % 1 ? 1 : 0)}${sforzo.oMeno ? ' o meno' : ''}`;
+    $('daDove').textContent = `Stima dalla ripetizione più lenta, ${it(sforzo.lenta)} m/s. ${sforzo.daSquat ? 'In media sbaglia di un punto.' : 'La curva viene dallo squat: nello stacco può sbagliare di 2 punti o più.'}`;
+  }
   $('righe').replaceChildren(...r.map((x) => {
     const riga = document.createElement('tr');
     for (const testo of [x.numero, '', it(x.media), it(x.picco), Math.round(x.corsa * 100), x.calo > 0.005 ? `−${Math.round(x.calo * 100)}%` : '']) riga.append(Object.assign(document.createElement('td'), { textContent: testo }));
@@ -277,7 +300,7 @@ function risultati() {
     riga.children[1].append(luce, ESITI[x.esito], perche);
     return riga;
   }));
-  $('tabella').hidden = !r.length;
+  $('tabella').hidden = $('regole').hidden = !r.length;
 }
 
 async function salva() {

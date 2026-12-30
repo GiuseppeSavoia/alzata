@@ -87,8 +87,11 @@ th, td { padding: 0.65rem 0.35rem; border-bottom: 1px solid var(--riga); text-al
 :is(th, td):first-child { padding-left: 0; text-align: left; }
 td small { display: block; color: var(--piano); line-height: 1.3; }
 .luce { display: inline-block; width: 0.8rem; height: 0.8rem; margin-right: 0.45rem; border-radius: 50%; background: #8b9099; }
-.luce.buona { background: #fff; }
+.luce.buona { background: #30d158; }
 .luce.limite { background: #ffc53d; }
 .luce.nulla { background: #ff4d4f; }
-#fine div { display: flex; flex-wrap: wrap; gap: 0.6rem; }
-#fine div button { flex: 1 1 auto; }
+#sforzo { margin-bottom: 0.75rem; }
+#rpe { font-size: 2.2rem; line-height: 1.2; letter-spacing: -0.02em; }
+#regole { margin-bottom: 1.25rem; }
+.comandi { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.comandi button { flex: 1 1 auto; }

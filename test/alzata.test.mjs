@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { giudica, misura, Serie } from '../src/alzata.mjs';
+import { giudica, misura, rpe, Serie } from '../src/alzata.mjs';
 
 const FPS = 30, DISCO = 90;                       // 90 px = 45 cm, quindi 1 m = 200 px
 const PX = 200;
@@ -155,7 +155,7 @@ test('il segnale di profondità arriva una volta per ripetizione, e solo se serv
 });
 
 test('squat ripreso di fronte: la profondità non si giudica', () => {
-  const [r] = squat(0.06, 0.35 * PX);
+  const [r] = squat(0.06, 0.45 * PX);
   assert.equal(r.esito, 'senza');
 });
 
@@ -199,4 +199,89 @@ test('senza disco la scala viene dalla statura', () => {
   const piedi = omino({ tipo: 'stacco' });
   serie.aggiungi(0, piedi, null);
   vicino(serie.metri * misura(piedi).statura, 0.87 * 1.8, 0.01, 'dal naso alla caviglia');
+});
+
+// Le cause di nullo del regolamento IPF 2026 che si possono vedere da un telefono.
+const buona = { tipo: 'squat', ridiscesa: 0, rimbalzo: 0, ginocchio: 175, partenza: 175, anca: 175, laterale: 0.2, affondo: 0.06 };
+
+test('squat: ginocchia distese anche in partenza (4.1.1, punto 3)', () => {
+  assert.equal(giudica(buona).esito, 'buona');
+  assert.equal(giudica({ ...buona, partenza: 142 }).esito, 'limite');
+  assert.equal(giudica({ ...buona, partenza: 125 }).esito, 'nulla');
+  const giu = 0.49, quota = percorso(giu, [1, giu], [1.2, 0], [1, giu], [1, giu]);
+  const piegate = (h, i) => omino({ piega: Math.max(i < 40 ? 0.45 : 0, 1 - h / giu), sotto: 0.06 });
+  assert.match(esegui(quota, piegate).r[0].motivi[0], /in partenza/);
+});
+
+test('squat: doppio rimbalzo in buca (4.1.1, punto 2), anche se il secondo fondo è il più basso', () => {
+  const giu = 0.49, corpo = (h) => omino({ piega: 1 - h / giu, sotto: 0.06 });
+  for (const [su, fondo] of [[0.08, 0], [0.06, 0.015], [0.07, -0.01]]) {
+    const { r } = esegui(percorso(giu, [0.5, giu], [1.2, 0], [0.3, su], [0.3, fondo], [1, giu], [0.8, giu]), corpo);
+    assert.equal(r.length, 1);
+    assert.equal(r[0].esito, 'nulla', `risalita ${su}, secondo fondo ${fondo}`);
+    assert.match(r[0].motivi[0], /rimbalzo/);
+  }
+  const { r } = esegui(percorso(giu, [0.5, giu], [1.2, 0], [0.15, 0.015], [0.15, 0], [1, giu], [0.8, giu]), corpo);
+  assert.equal(r[0].esito, 'buona', 'un centimetro e mezzo è il bilanciere che flette');
+});
+
+test('stacco: il bilanciere che si assesta mentre le spalle vanno indietro è ammesso (4.3, punto 4)', () => {
+  const { r } = esegui(percorso(0, [0.5, 0], [1, 0.5], [0.3, 0.47], [0.8, 0.47], [1, 0]));
+  assert.equal(r.length, 1);
+  assert.equal(r[0].esito, 'buona');
+});
+
+test('stacco: spalle davanti al bilanciere (4.3, punto 2) è un dubbio, mai un nullo da solo', () => {
+  const base = { tipo: 'stacco', ridiscesa: 0, ginocchio: 175, anca: 175, laterale: 0.2 };
+  assert.equal(giudica({ ...base, davanti: 0.04 }).esito, 'buona');
+  assert.equal(giudica({ ...base, davanti: 0.14 }).esito, 'limite');
+  assert.equal(giudica({ ...base, davanti: NaN }).esito, 'buona', 'i piedi non si vedono');
+  const p = omino({ tipo: 'stacco' });
+  for (const k of [31, 32]) p[k] = { x: 330, y: 500, v: 1 };
+  for (const k of [29, 30]) p[k] = { x: 295, y: 500, v: 1 };
+  for (const k of [11, 12]) p[k].x += 20;
+  vicino(misura(p).davanti, 20, 0.1, 'spalle oltre le mani');
+  for (const k of [29, 30, 31, 32]) p[k].x = 600 - p[k].x;
+  vicino(misura(p).davanti, -20, 0.1, 'girato dall’altra parte');
+});
+
+test('di tre quarti lo stacco si giudica, dello squat solo gli errori che si vedono', () => {
+  const stacco = { tipo: 'stacco', ridiscesa: 0, ginocchio: 175, anca: 175, davanti: 0 };
+  assert.equal(giudica({ ...stacco, laterale: 0.5 }).esito, 'buona');
+  assert.equal(giudica({ ...stacco, laterale: 0.7 }).esito, 'senza');
+  for (const affondo of [0.12, -0.12]) assert.equal(giudica({ ...buona, laterale: 0.5, affondo }).esito, 'senza');
+  assert.equal(giudica({ ...buona, laterale: 0.5, ginocchio: 120 }).esito, 'nulla');
+});
+
+test('la luce non cambia da una ripetizione all’altra perché la ripresa è a cavallo del limite', () => {
+  const quota = percorso(0, [0.5, 0], ...Array.from({ length: 4 }, () => [[1, 0.5], [0.6, 0.5], [1, 0], [0.5, 0]]).flat());
+  // Spalle larghe tra 0,50 e 0,64 del busto, a seconda della ripetizione: in media di tre quarti.
+  const { r } = esegui(quota, (h, i) => omino({ tipo: 'stacco', larghe: [50, 64, 50, 55][Math.min(3, Math.floor(i / 93))] }));
+  assert.deepEqual(r.map((x) => x.esito), ['buona', 'buona', 'buona', 'buona']);
+});
+
+test('RPE: dalla ripetizione più lenta, e niente numeri dove la velocità non distingue', () => {
+  assert.deepEqual(rpe(0.1), { valore: 10, oMeno: false });
+  assert.equal(rpe(0.23).valore, 9.5);                    // squat a 1RM: 0,23 m/s e RPE 9,6 (Helms 2017)
+  assert.equal(rpe(0.34).valore, 8);
+  assert.deepEqual(rpe(0.7), { valore: 6, oMeno: true });
+  const serie = new Serie({ disco: DISCO }), quota = percorso(0, [0.5, 0], [1.4, 0.5], [0.6, 0.5], [1, 0], [0.5, 0], [2, 0.5], [0.6, 0.5], [1, 0], [0.5, 0], [1.7, 0.5], [0.6, 0.5], [1, 0]);
+  quota.forEach((h, i) => serie.aggiungi(i / FPS, omino({ tipo: 'stacco' }), { y: 600 - h * PX }));
+  assert.equal(serie.sforzo.lenta, serie.ripetizioni[1].media);
+  assert.equal(serie.sforzo.daSquat, false);
+  assert.equal(new Serie({ disco: DISCO }).sforzo, null);
+});
+
+test('senza disco si conta ma non si giudica: né luci né RPE', () => {
+  const serie = new Serie({ statura: 1.8 });
+  percorso(0, [0.5, 0], [1, 0.5], [0.3, 0.45], [0.8, 0.5], [0.6, 0.5], [1, 0]).forEach((h, i) => {
+    const p = omino({ tipo: 'stacco' });
+    for (const k of [15, 16]) p[k].y = 500 - h * PX;
+    serie.aggiungi(i / FPS, p, null);
+  });
+  serie.chiudi();
+  assert.equal(serie.ripetizioni.length, 1);
+  assert.equal(serie.ripetizioni[0].esito, 'senza');
+  assert.match(serie.ripetizioni[0].motivi[0], /serve il disco/);
+  assert.equal(serie.sforzo, null);
 });
